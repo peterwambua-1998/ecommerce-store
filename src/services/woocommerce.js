@@ -2,18 +2,14 @@
  * WooCommerce data fetching service.
  *
  * Products & Categories → Store API (/wp-json/wc/store/v1) — no auth needed
- *   In dev, Vite proxies /wp-json → VITE_WC_URL automatically.
- *   In prod, set VITE_WC_URL and enable CORS on your WP server.
  *
- * The legacy REST API (wc/v3) with consumer keys is kept for admin use cases.
+ * Always uses relative /wp-json paths:
+ *   - Dev:  Vite dev server proxies /wp-json → VITE_WC_URL (vite.config.js)
+ *   - Prod: Vercel rewrites /wp-json → WordPress site (vercel.json)
+ * Both proxy server-to-server → no browser CORS issues.
  */
 
-const isDev = import.meta.env.DEV;
-
-// Store API base — no auth
-const STORE_BASE = isDev
-  ? '/wp-json/wc/store/v1'
-  : `${import.meta.env.VITE_WC_URL || ''}/wp-json/wc/store/v1`;
+const STORE_BASE = '/wp-json/wc/store/v1';
 
 // ── Store API helpers ────────────────────────────────────────────────────────
 

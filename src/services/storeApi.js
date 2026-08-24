@@ -16,13 +16,10 @@
  * Vite proxy: in dev, /wp-json is proxied → VITE_WC_URL (see vite.config.js)
  */
 
-const isDev = import.meta.env.DEV;
-const WP_BASE = isDev
-  ? '/wp-json'
-  : `${import.meta.env.VITE_WC_URL || ''}/wp-json`;
-
-const STORE_BASE = `${WP_BASE}/wc/store/v1`;
-const NONCE_ENDPOINT = `${WP_BASE}/wc-headless/v1/nonce`;
+// Always use relative /wp-json — Vite proxies it in dev, Vercel rewrites it in prod.
+// Both forward requests server-to-server → no browser CORS issues in any environment.
+const STORE_BASE = '/wp-json/wc/store/v1';
+const NONCE_ENDPOINT = '/wp-json/wc-headless/v1/nonce';
 
 let _nonce = null;      // cached nonce string
 let _nonceFetch = null; // in-flight promise to avoid duplicate requests
