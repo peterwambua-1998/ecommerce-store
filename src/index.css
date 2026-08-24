@@ -1,0 +1,261 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Nunito:wght@300;400;500;600;700&display=swap');
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+    /* Baby Outfits Brand Palette */
+    --brand-cream: #FAF7F2;
+    --brand-brown: #5C3D2E;
+    --brand-blue: #7EC8E3;
+    --brand-sage: #8FAF8A;
+    --brand-pink: #D4917A;
+    --brand-terracotta: #C0714B;
+    --brand-gold: #D4A853;
+
+    --background: #FAF7F2;
+    --foreground: #2C1810;
+    --card: #FFFFFF;
+    --card-foreground: #2C1810;
+    --popover: #FFFFFF;
+    --popover-foreground: #2C1810;
+    --primary: #5C3D2E;
+    --primary-foreground: #FAF7F2;
+    --secondary: #F0EBE3;
+    --secondary-foreground: #5C3D2E;
+    --muted: #F5F0E8;
+    --muted-foreground: #8A7060;
+    --accent: #8FAF8A;
+    --accent-foreground: #FFFFFF;
+    --destructive: #C0392B;
+    --border: #E8DDD0;
+    --input: #E8DDD0;
+    --ring: #8FAF8A;
+    --chart-1: #8FAF8A;
+    --chart-2: #7EC8E3;
+    --chart-3: #D4917A;
+    --chart-4: #D4A853;
+    --chart-5: #5C3D2E;
+    --radius: 0.75rem;
+    --sidebar: #FAF7F2;
+    --sidebar-foreground: #2C1810;
+    --sidebar-primary: #5C3D2E;
+    --sidebar-primary-foreground: #FAF7F2;
+    --sidebar-accent: #F0EBE3;
+    --sidebar-accent-foreground: #5C3D2E;
+    --sidebar-border: #E8DDD0;
+    --sidebar-ring: #8FAF8A;
+}
+
+.dark {
+    --background: #1A0F0A;
+    --foreground: #FAF7F2;
+    --card: #2C1810;
+    --card-foreground: #FAF7F2;
+    --popover: #2C1810;
+    --popover-foreground: #FAF7F2;
+    --primary: #D4917A;
+    --primary-foreground: #2C1810;
+    --secondary: #3D2518;
+    --secondary-foreground: #FAF7F2;
+    --muted: #3D2518;
+    --muted-foreground: #A08070;
+    --accent: #6B9966;
+    --accent-foreground: #FFFFFF;
+    --destructive: #E55039;
+    --border: rgba(255, 255, 255, 0.1);
+    --input: rgba(255, 255, 255, 0.08);
+    --ring: #8FAF8A;
+    --chart-1: #8FAF8A;
+    --chart-2: #7EC8E3;
+    --chart-3: #D4917A;
+    --chart-4: #D4A853;
+    --chart-5: #E8C87A;
+    --sidebar: #2C1810;
+    --sidebar-foreground: #FAF7F2;
+    --sidebar-primary: #D4917A;
+    --sidebar-primary-foreground: #2C1810;
+    --sidebar-accent: #3D2518;
+    --sidebar-accent-foreground: #FAF7F2;
+    --sidebar-border: rgba(255,255,255,0.1);
+    --sidebar-ring: #8FAF8A;
+}
+
+@theme inline {
+  --font-sans: 'Nunito', 'Inter Variable', sans-serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  /* Brand tokens */
+  --color-brand-cream: var(--brand-cream);
+  --color-brand-brown: var(--brand-brown);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-sage: var(--brand-sage);
+  --color-brand-pink: var(--brand-pink);
+  --color-brand-terracotta: var(--brand-terracotta);
+  --color-brand-gold: var(--brand-gold);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Nunito', sans-serif;
+  }
+  h1, h2, h3 {
+    font-family: 'Playfair Display', Georgia, serif;
+  }
+}
+
+/* ============================================
+   ECOMMERCE UTILITY CLASSES
+   ============================================ */
+
+/* Smooth fade-in up animation */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeInLeft {
+  from { opacity: 0; transform: translateX(-24px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes fadeInRight {
+  from { opacity: 0; transform: translateX(24px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes pulse-soft {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.6s ease-out both;
+}
+.animate-fade-in-left {
+  animation: fadeInLeft 0.6s ease-out both;
+}
+.animate-fade-in-right {
+  animation: fadeInRight 0.6s ease-out both;
+}
+.animate-float {
+  animation: float 4s ease-in-out infinite;
+}
+.animate-shimmer {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+.animate-pulse-soft {
+  animation: pulse-soft 3s ease-in-out infinite;
+}
+
+/* Stagger delays */
+.delay-100 { animation-delay: 0.1s; }
+.delay-200 { animation-delay: 0.2s; }
+.delay-300 { animation-delay: 0.3s; }
+.delay-400 { animation-delay: 0.4s; }
+.delay-500 { animation-delay: 0.5s; }
+.delay-600 { animation-delay: 0.6s; }
+.delay-700 { animation-delay: 0.7s; }
+
+/* Product card hover lift */
+.card-hover {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.card-hover:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 20px 40px rgba(92, 61, 46, 0.15);
+}
+
+/* Badge styles */
+.badge-new {
+  background-color: #8FAF8A;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.badge-sale {
+  background-color: #D4917A;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Glassmorphism card */
+.glass-card {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* Gradient text */
+.text-gradient-brand {
+  background: linear-gradient(135deg, #5C3D2E 0%, #C0714B 50%, #D4A853 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #FAF7F2; }
+::-webkit-scrollbar-thumb { background: #D4917A; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #C0714B; }
