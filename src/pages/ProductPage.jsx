@@ -1,10 +1,100 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ShoppingBag, Heart, Star, ArrowLeft, Share2, ChevronRight, Loader2, Check } from 'lucide-react';
+import {
+  ShoppingBag, Heart, Star, ArrowLeft, Share2,
+  ChevronRight, Loader2, Check, AlertCircle, ChevronDown
+} from 'lucide-react';
 import { getProduct, getProducts } from '../services/woocommerce';
 import { useCartStore } from '../store/cartStore';
 import ProductCard from '../components/ProductCard';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/**
+ * Given a map of { attributeName → selectedValue } and the product's
+ * variations array, find the matching variation ID.
+ * Returns null if no match or not all attributes are selected.
+ */
+function findMatchingVariation(variations, selectedAttributes) {
+  if (!variations?.length) return null;
+
+  return variations.find((variation) => {
+    // Every attribute in this variation must match the selection
+    return variation.attributes.every(
+      (attr) => selectedAttributes[attr.name] === attr.value
+    );
+  }) || null;
+}
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
+function AttributeSelect({ attribute, value, onChange }) {
+  return (
+    <div className="mb-5">
+      <label
+        htmlFor={`attr-${attribute.name}`}
+        className="block text-sm font-bold mb-2"
+        style={{ color: '#2C1810' }}
+      >
+        {attribute.name}
+        {value && (
+          <span className="ml-2 font-semibold" style={{ color: '#C0714B' }}>
+            — {value}
+          </span>
+        )}
+      </label>
+
+      {/* Pill-style options if ≤ 8 terms, otherwise a <select> */}
+      {attribute.terms.length <= 8 ? (
+        <div className="flex flex-wrap gap-2">
+          {attribute.terms.map((term) => {
+            const isSelected = value === term.name;
+            return (
+              <button
+                key={term.slug}
+                onClick={() => onChange(attribute.name, term.name)}
+                className="px-4 py-2 rounded-full text-sm font-semibold border-2 transition-all duration-150 hover:scale-105"
+                style={{
+                  borderColor: isSelected ? '#C0714B' : '#E8DDD0',
+                  backgroundColor: isSelected ? '#C0714B' : 'white',
+                  color: isSelected ? 'white' : '#5C3D2E',
+                }}
+                aria-pressed={isSelected}
+              >
+                {term.name}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="relative">
+          <select
+            id={`attr-${attribute.name}`}
+            value={value || ''}
+            onChange={(e) => onChange(attribute.name, e.target.value || '')}
+            className="w-full appearance-none pl-4 pr-10 py-3 rounded-xl text-sm font-semibold outline-none border-2"
+            style={{
+              borderColor: value ? '#C0714B' : '#E8DDD0',
+              color: value ? '#2C1810' : '#8A7060',
+              backgroundColor: 'white',
+            }}
+          >
+            <option value="">Choose {attribute.name}…</option>
+            {attribute.terms.map((term) => (
+              <option key={term.slug} value={term.name}>{term.name}</option>
+            ))}
+          </select>
+          <ChevronDown
+            size={15}
+            className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ color: '#8A7060' }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SkeletonDetail() {
   return (
@@ -24,6 +114,8 @@ function SkeletonDetail() {
   );
 }
 
+// ─── Main Component ───────────────────────────────────────────────────────────
+
 export default function ProductPage() {
   const { slug } = useParams();
   const [selectedImage, setSelectedImage] = useState(0);
@@ -31,21 +123,24 @@ export default function ProductPage() {
   const [added, setAdded] = useState(false);
   const [adding, setAdding] = useState(false);
   const [wished, setWished] = useState(false);
+
+  // selectedAttributes: { "Size": "0-6 M", "Color": "Blue", ... }
+  const [selectedAttributes, setSelectedAttributes] = useState({});
+
   const { addItem, openCart } = useCartStore();
 
-  // The slug may be a numeric ID or a product slug
-  const isId = /^\d+$/.test(slug);
+  // ── Data fetching ───────────────────────────────────────────────────────────
 
   const { data: product, isLoading, isError, error } = useQuery({
     queryKey: ['product', slug],
-    queryFn: () => isId ? getProduct(slug) : getProduct(slug),
+    queryFn: () => getProduct(slug),
     enabled: !!slug,
     staleTime: 5 * 60_000,
   });
 
-  // Related products
+  // Related products in same category
   const { data: related = [] } = useQuery({
-    queryKey: ['related', product?.categories?.[0]?.slug],
+    queryKey: ['related', product?.categories?.[0]?.slug, product?.id],
     queryFn: () => getProducts({
       category: product.categories[0].slug,
       per_page: 4,
@@ -55,20 +150,67 @@ export default function ProductPage() {
     staleTime: 5 * 60_000,
   });
 
+  // ── Variation matching ──────────────────────────────────────────────────────
+
+  const isVariable = product?.type === 'variable';
+  const variableAttributes = isVariable
+    ? (product.attributes || []).filter((a) => a.has_variations)
+    : [];
+  const allAttributesSelected = variableAttributes.every(
+    (a) => selectedAttributes[a.name]
+  );
+  const matchedVariation = useMemo(
+    () => findMatchingVariation(product?.variations, selectedAttributes),
+    [product?.variations, selectedAttributes]
+  );
+
+  // For variable products, the price shown depends on which variation is matched.
+  // The Store API product has a price_range or a default price; we show the parent
+  // price until a variation is selected (variation pricing needs a separate fetch
+  // or we display the parent price range).
+  const isOnSale = product?.on_sale && product?.prices?.sale_price !== product?.prices?.regular_price;
+  // prices are in minor units (e.g. 79900 = $799.00 with 2 minor units)
+  const minorUnit = product?.prices?.currency_minor_unit ?? 2;
+  const priceRaw = parseInt(product?.prices?.price || '0', 10);
+  const regularPriceRaw = parseInt(product?.prices?.regular_price || '0', 10);
+  const displayPrice = (priceRaw / Math.pow(10, minorUnit)).toFixed(0);
+  const regularPrice = (regularPriceRaw / Math.pow(10, minorUnit)).toFixed(0);
+
+  const inStock = product?.is_in_stock;
+  const rating = parseFloat(product?.average_rating || 0);
+
+  const handleAttributeChange = (name, value) => {
+    setSelectedAttributes((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // ── Add to cart ─────────────────────────────────────────────────────────────
+
   const handleAddToCart = async () => {
     if (adding || !product) return;
+
+    // For variable products, require all attributes to be selected
+    if (isVariable && !allAttributesSelected) {
+      // Highlight missing selections — shake effect via state is enough UX feedback
+      return;
+    }
+
+    // Use variation ID if matched, otherwise parent ID (for simple products)
+    const targetId = matchedVariation?.id || product.id;
+
     setAdding(true);
     try {
-      await addItem(product.id, qty);
+      await addItem(targetId, qty);
       setAdded(true);
       openCart();
       setTimeout(() => setAdded(false), 3000);
     } catch {
-      // error shown in cart drawer
+      // error shown in cart drawer banner
     } finally {
       setAdding(false);
     }
   };
+
+  // ── Early returns ───────────────────────────────────────────────────────────
 
   if (isLoading) return (
     <div style={{ backgroundColor: '#FAF7F2', minHeight: '100vh' }}>
@@ -77,9 +219,11 @@ export default function ProductPage() {
   );
 
   if (isError || !product) return (
-    <div style={{ backgroundColor: '#FAF7F2', minHeight: '100vh' }}
-      className="flex flex-col items-center justify-center py-32 text-center px-4">
-      <p className="text-5xl mb-5">😕</p>
+    <div
+      style={{ backgroundColor: '#FAF7F2', minHeight: '100vh' }}
+      className="flex flex-col items-center justify-center py-32 text-center px-4"
+    >
+      <AlertCircle size={56} style={{ color: '#D4917A' }} className="mb-4" />
       <h1 className="text-2xl font-bold mb-3" style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}>
         Product not found
       </h1>
@@ -96,16 +240,23 @@ export default function ProductPage() {
 
   const images = product.images || [];
   const currentImage = images[selectedImage]?.src || '';
-  const isOnSale = product.on_sale && product.sale_price;
-  const displayPrice = isOnSale ? product.sale_price : product.price;
-  const rating = parseFloat(product.average_rating || 0);
-  const inStock = product.stock_status === 'instock';
+
+  // Button label logic
+  const btnLabel = (() => {
+    if (!inStock) return 'Out of Stock';
+    if (isVariable && !allAttributesSelected) return 'Select Options';
+    if (isVariable && allAttributesSelected && !matchedVariation) return 'Unavailable';
+    return 'Add to Cart';
+  })();
+
+  const btnDisabled = adding || !inStock ||
+    (isVariable && (!allAttributesSelected || !matchedVariation));
 
   return (
     <div style={{ backgroundColor: '#FAF7F2', minHeight: '100vh' }}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
-        {/* Breadcrumbs */}
+        {/* ── Breadcrumbs ── */}
         <nav className="flex items-center gap-1.5 text-xs mb-8 flex-wrap" style={{ color: '#8A7060' }}>
           <Link to="/" className="hover:underline" style={{ color: '#8A7060' }}>Home</Link>
           <ChevronRight size={12} />
@@ -123,14 +274,16 @@ export default function ProductPage() {
             </>
           )}
           <ChevronRight size={12} />
-          <span className="font-semibold" style={{ color: '#2C1810' }}>{product.name}</span>
+          <span className="font-semibold truncate max-w-[180px]" style={{ color: '#2C1810' }}>
+            {product.name}
+          </span>
         </nav>
 
         {/* ── Product Layout ── */}
         <div className="grid md:grid-cols-2 gap-10 lg:gap-16 mb-20">
+
           {/* Gallery */}
           <div className="space-y-4">
-            {/* Main image */}
             <div
               className="relative rounded-3xl overflow-hidden aspect-square"
               style={{ backgroundColor: '#F0EBE3' }}
@@ -149,6 +302,14 @@ export default function ProductPage() {
               {isOnSale && (
                 <span className="absolute top-4 left-4 badge-sale text-sm px-4 py-1.5">Sale</span>
               )}
+              {isVariable && (
+                <span
+                  className="absolute top-4 right-4 px-3 py-1 rounded-full text-xs font-bold"
+                  style={{ backgroundColor: '#F0EBE3', color: '#5C3D2E' }}
+                >
+                  {product.variations?.length} options
+                </span>
+              )}
             </div>
 
             {/* Thumbnails */}
@@ -163,7 +324,7 @@ export default function ProductPage() {
                       border: selectedImage === i ? '2px solid #C0714B' : '2px solid transparent',
                       opacity: selectedImage === i ? 1 : 0.6,
                     }}
-                    aria-label={`View image ${i + 1}`}
+                    aria-label={`Image ${i + 1}`}
                   >
                     <img src={img.src} alt="" className="w-full h-full object-cover" />
                   </button>
@@ -172,7 +333,7 @@ export default function ProductPage() {
             )}
           </div>
 
-          {/* Info */}
+          {/* Product Info */}
           <div className="py-2">
             {/* Category */}
             {product.categories?.[0] && (
@@ -185,13 +346,20 @@ export default function ProductPage() {
               </Link>
             )}
 
-            {/* Title */}
+            {/* Name */}
             <h1
               className="text-3xl sm:text-4xl font-bold mt-2 mb-4 leading-tight"
               style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}
             >
               {product.name}
             </h1>
+
+            {/* SKU */}
+            {product.sku && (
+              <p className="text-xs mb-3 font-semibold" style={{ color: '#A08070' }}>
+                SKU: {product.sku}
+              </p>
+            )}
 
             {/* Rating */}
             {rating > 0 && (
@@ -205,28 +373,28 @@ export default function ProductPage() {
                   ))}
                 </div>
                 <span className="text-sm font-semibold" style={{ color: '#8A7060' }}>
-                  {product.average_rating} ({product.rating_count} reviews)
+                  {product.average_rating} ({product.review_count} reviews)
                 </span>
               </div>
             )}
 
             {/* Price */}
-            <div className="flex items-baseline gap-3 mb-6">
+            <div className="flex items-baseline gap-3 mb-2 flex-wrap">
               <span
                 className="text-4xl font-bold"
                 style={{ fontFamily: "'Playfair Display', serif", color: '#5C3D2E' }}
               >
-                PKR {parseInt(displayPrice || '0', 10).toLocaleString()}
+                PKR {parseInt(displayPrice, 10).toLocaleString()}
               </span>
-              {isOnSale && (
-                <span className="text-xl line-through" style={{ color: '#A08070' }}>
-                  PKR {parseInt(product.regular_price || '0', 10).toLocaleString()}
-                </span>
-              )}
-              {isOnSale && (
-                <span className="badge-sale">
-                  {Math.round((1 - parseInt(product.sale_price) / parseInt(product.regular_price)) * 100)}% off
-                </span>
+              {isOnSale && displayPrice !== regularPrice && (
+                <>
+                  <span className="text-xl line-through" style={{ color: '#A08070' }}>
+                    PKR {parseInt(regularPrice, 10).toLocaleString()}
+                  </span>
+                  <span className="badge-sale">
+                    {Math.round((1 - priceRaw / regularPriceRaw) * 100)}% off
+                  </span>
+                </>
               )}
             </div>
 
@@ -238,73 +406,114 @@ export default function ProductPage() {
               />
               <span className="text-sm font-semibold"
                 style={{ color: inStock ? '#1A4A2A' : '#C0392B' }}>
-                {inStock ? 'In Stock' : 'Out of Stock'}
+                {product.stock_availability?.text || (inStock ? 'In Stock' : 'Out of Stock')}
               </span>
-              {product.stock_quantity && (
-                <span className="text-xs" style={{ color: '#8A7060' }}>
-                  · {product.stock_quantity} left
-                </span>
-              )}
             </div>
 
             {/* Short description */}
             {product.short_description && (
               <div
-                className="text-sm leading-relaxed mb-6 prose prose-sm max-w-none"
+                className="text-sm leading-relaxed mb-5 prose prose-sm max-w-none"
                 style={{ color: '#5C3D2E' }}
                 dangerouslySetInnerHTML={{ __html: product.short_description }}
               />
             )}
 
-            {/* Divider */}
             <div className="h-px mb-6" style={{ backgroundColor: '#E8DDD0' }} />
 
-            {/* Quantity + Add to Cart */}
+            {/* ── Attribute Selectors ── */}
+            {isVariable && variableAttributes.length > 0 && (
+              <div className="mb-6">
+                {variableAttributes.map((attr) => (
+                  <AttributeSelect
+                    key={attr.name}
+                    attribute={attr}
+                    value={selectedAttributes[attr.name] || ''}
+                    onChange={handleAttributeChange}
+                  />
+                ))}
+
+                {/* Variation status message */}
+                {allAttributesSelected && !matchedVariation && (
+                  <div
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold mb-4"
+                    style={{ backgroundColor: '#FBF2EE', color: '#C0714B' }}
+                  >
+                    <AlertCircle size={14} />
+                    This combination is not available. Please try a different option.
+                  </div>
+                )}
+                {allAttributesSelected && matchedVariation && (
+                  <div
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold mb-4"
+                    style={{ backgroundColor: '#EFF7EE', color: '#1A4A2A' }}
+                  >
+                    <Check size={14} /> Ready to add to cart!
+                  </div>
+                )}
+                {!allAttributesSelected && (
+                  <p className="text-xs mb-4 font-semibold" style={{ color: '#8A7060' }}>
+                    Please select all options above to add to cart.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* ── Quantity + Add to Cart ── */}
             <div className="flex items-center gap-4 mb-4">
               {/* Qty stepper */}
-              <div className="flex items-center gap-3 rounded-full px-4 py-2" style={{ backgroundColor: '#F0EBE3' }}>
+              <div
+                className="flex items-center gap-3 rounded-full px-4 py-2 flex-shrink-0"
+                style={{ backgroundColor: '#F0EBE3' }}
+              >
                 <button
                   onClick={() => setQty(Math.max(1, qty - 1))}
-                  className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-lg transition-colors hover:bg-white"
+                  className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xl transition-colors hover:bg-white"
                   style={{ color: '#5C3D2E' }}
+                  aria-label="Decrease quantity"
                 >
                   −
                 </button>
-                <span className="w-8 text-center font-bold text-lg" style={{ color: '#2C1810' }}>{qty}</span>
+                <span className="w-8 text-center font-bold text-lg" style={{ color: '#2C1810' }}>
+                  {qty}
+                </span>
                 <button
                   onClick={() => setQty(qty + 1)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-lg transition-colors hover:bg-white"
+                  className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xl transition-colors hover:bg-white"
                   style={{ color: '#5C3D2E' }}
+                  aria-label="Increase quantity"
                 >
                   +
                 </button>
               </div>
 
-              {/* Add to cart button */}
+              {/* Add to cart */}
               <button
                 id={`add-to-cart-${product.id}`}
                 onClick={handleAddToCart}
-                disabled={adding || !inStock}
-                className="flex-1 py-4 rounded-2xl font-bold text-white flex items-center justify-center gap-3 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                disabled={btnDisabled}
+                className="flex-1 py-4 rounded-2xl font-bold text-white flex items-center justify-center gap-3 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100"
                 style={{
                   background: added
                     ? 'linear-gradient(135deg, #8FAF8A, #6B9966)'
-                    : 'linear-gradient(135deg, #5C3D2E, #C0714B)',
+                    : btnDisabled && !adding
+                      ? 'linear-gradient(135deg, #A08070, #8A7060)'
+                      : 'linear-gradient(135deg, #5C3D2E, #C0714B)',
                 }}
               >
                 {adding ? (
-                  <><Loader2 size={18} className="animate-spin" /> Adding to Cart…</>
+                  <><Loader2 size={18} className="animate-spin" /> Adding…</>
                 ) : added ? (
-                  <><Check size={18} /> Added! View Cart</>
+                  <><Check size={18} /> Added to Cart!</>
                 ) : (
-                  <><ShoppingBag size={18} /> {inStock ? 'Add to Cart' : 'Out of Stock'}</>
+                  <><ShoppingBag size={18} /> {btnLabel}</>
                 )}
               </button>
 
               {/* Wishlist */}
               <button
                 onClick={() => setWished(!wished)}
-                className="w-14 h-14 rounded-2xl flex items-center justify-center transition-all hover:scale-110"
+                className="w-14 h-14 rounded-2xl flex items-center justify-center transition-all hover:scale-110 flex-shrink-0"
                 style={{ backgroundColor: '#F0EBE3' }}
                 aria-label="Add to wishlist"
               >
@@ -319,14 +528,14 @@ export default function ProductPage() {
             {/* Share */}
             <button
               onClick={() => navigator.share?.({ title: product.name, url: window.location.href })}
-              className="flex items-center gap-2 text-xs font-semibold hover:opacity-70 transition-opacity"
+              className="flex items-center gap-2 text-xs font-semibold hover:opacity-70 transition-opacity mb-8"
               style={{ color: '#8A7060' }}
             >
               <Share2 size={13} /> Share this product
             </button>
 
             {/* Trust badges */}
-            <div className="grid grid-cols-3 gap-3 mt-8">
+            <div className="grid grid-cols-3 gap-3">
               {[
                 { emoji: '🛡️', title: 'Safe Fabrics', desc: 'Skin-tested' },
                 { emoji: '🚚', title: 'Free Shipping', desc: 'Over PKR 2,500' },
@@ -349,11 +558,14 @@ export default function ProductPage() {
         {/* ── Full Description ── */}
         {product.description && (
           <div className="mb-20">
-            <h2 className="text-2xl font-bold mb-6" style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}>
+            <h2
+              className="text-2xl font-bold mb-6"
+              style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}
+            >
               Product Details
             </h2>
             <div
-              className="prose prose-sm max-w-none p-6 rounded-3xl"
+              className="prose prose-sm max-w-none p-6 sm:p-8 rounded-3xl text-sm leading-relaxed"
               style={{ backgroundColor: 'white', border: '1px solid #E8DDD0', color: '#5C3D2E' }}
               dangerouslySetInnerHTML={{ __html: product.description }}
             />
@@ -363,17 +575,22 @@ export default function ProductPage() {
         {/* ── Related Products ── */}
         {related.length > 0 && (
           <div>
-            <div className="flex items-end justify-between mb-8">
-              <h2 className="text-3xl font-bold" style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}>
+            <div className="flex items-end justify-between mb-8 flex-wrap gap-3">
+              <h2
+                className="text-3xl font-bold"
+                style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}
+              >
                 You Might Also Like
               </h2>
-              <Link
-                to={`/shop/${product.categories?.[0]?.slug || ''}`}
-                className="text-sm font-bold underline"
-                style={{ color: '#C0714B' }}
-              >
-                View Category →
-              </Link>
+              {product.categories?.[0] && (
+                <Link
+                  to={`/shop/${product.categories[0].slug}`}
+                  className="text-sm font-bold underline"
+                  style={{ color: '#C0714B' }}
+                >
+                  View {product.categories[0].name} →
+                </Link>
+              )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
               {related.map((p, i) => (
