@@ -12,7 +12,7 @@ import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
 import CheckoutPage from './pages/CheckoutPage';
 import { useCartStore } from './store/cartStore';
-
+import { Analytics } from '@vercel/analytics/react';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -64,11 +64,14 @@ function Layout() {
 
 function App() {
   return (
+    <>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Layout />
       </BrowserRouter>
     </QueryClientProvider>
+     <Analytics />
+    </>
   );
 }
 

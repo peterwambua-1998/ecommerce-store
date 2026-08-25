@@ -6,18 +6,8 @@ import './index.css';
 import App from './App.jsx';
 import { Toaster } from './components/ui/sonner';
 
-const queryClient = new QueryClient();
 
 createRoot(document.getElementById('root')).render(
-  // <StrictMode>
-  //   <QueryClientProvider client={queryClient}>
-  //     <BrowserRouter>
-  //       {/* <BrowserRouter basename="/portal"> */}
-  //       <App />
-  //       <Toaster richColors />
-  //     </BrowserRouter>
-  //   </QueryClientProvider>
-  // </StrictMode>,
   <>
     <App />     
     <Toaster richColors />
