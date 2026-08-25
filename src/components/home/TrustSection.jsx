@@ -8,13 +8,7 @@ const features = [
     color: '#8FAF8A',
     bg: '#EFF7EE',
   },
-  {
-    icon: Truck,
-    title: 'Free Shipping',
-    description: 'Free delivery on all orders above PKR 2,500 across Pakistan.',
-    color: '#7EC8E3',
-    bg: '#EAF6FB',
-  },
+  
   {
     icon: RefreshCw,
     title: 'Easy Returns',
@@ -42,7 +36,7 @@ export default function TrustSection() {
   return (
     <section className="py-16 px-4 sm:px-6 lg:px-8" style={{ backgroundColor: '#FAF7F2' }}>
       <div className="max-w-7xl mx-auto">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           {features.map(({ icon: Icon, title, description, color, bg }, i) => (
             <div
               key={title}

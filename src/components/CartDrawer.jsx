@@ -9,8 +9,9 @@ export default function CartDrawer() {
     closeCart,
     items,
     itemCount,
-    total,
-    subtotal,
+    totalFormatted,
+    subtotalFormatted,
+    totalNum = 0,
     coupons,
     isLoading,
     error,
@@ -23,8 +24,6 @@ export default function CartDrawer() {
   const [couponCode, setCouponCode] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState('');
-
-  const totalNum = parseFloat(total) || 0;
 
   const handleApplyCoupon = async (e) => {
     e.preventDefault();
@@ -154,11 +153,21 @@ export default function CartDrawer() {
                   >
                     {item.name}
                   </h4>
+                  
+                  {item.variation?.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-1.5">
+                      {item.variation.map((v, idx) => (
+                        <span key={idx} className="text-xs font-semibold" style={{ color: '#8A7060' }}>
+                          {v.attribute}: {v.value}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <p className="font-bold text-sm mb-3" style={{ color: '#C0714B' }}>
-                    PKR {parseInt(item.price, 10).toLocaleString()}
-                    {item.regularPrice && item.regularPrice !== item.price && (
+                    {item.priceFormatted}
+                    {item.regularPriceFormatted && item.regularPriceFormatted !== item.priceFormatted && (
                       <span className="ml-2 font-normal line-through text-xs" style={{ color: '#A08070' }}>
-                        PKR {parseInt(item.regularPrice, 10).toLocaleString()}
+                        {item.regularPriceFormatted}
                       </span>
                     )}
                   </p>
@@ -258,30 +267,13 @@ export default function CartDrawer() {
               )}
             </form>
 
-            {/* Free shipping progress */}
-            <div className="mb-4">
-              <div className="flex justify-between text-xs font-semibold mb-1.5" style={{ color: '#8A7060' }}>
-                <span>Free shipping at PKR 2,500</span>
-                <span style={{ color: totalNum >= 2500 ? '#8FAF8A' : '#C0714B' }}>
-                  {totalNum >= 2500 ? '🎉 Unlocked!' : `PKR ${(2500 - totalNum).toLocaleString()} away`}
-                </span>
-              </div>
-              <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: '#E8DDD0' }}>
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${Math.min((totalNum / 2500) * 100, 100)}%`,
-                    background: 'linear-gradient(90deg, #C0714B, #8FAF8A)',
-                  }}
-                />
-              </div>
-            </div>
+            
 
             {/* Totals */}
             <div className="flex justify-between items-center mb-4">
               <span className="font-semibold text-sm" style={{ color: '#8A7060' }}>Subtotal</span>
               <span className="text-xl font-bold" style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}>
-                PKR {parseInt(subtotal, 10).toLocaleString()}
+                {subtotalFormatted}
               </span>
             </div>
 

@@ -8,6 +8,7 @@ import {
 import { getProduct, getProducts } from '../services/woocommerce';
 import { useCartStore } from '../store/cartStore';
 import ProductCard from '../components/ProductCard';
+import { decodeHtml, formatPrice } from '../lib/utils';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -98,16 +99,63 @@ function AttributeSelect({ attribute, value, onChange }) {
 
 function SkeletonDetail() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="grid md:grid-cols-2 gap-12">
-        <div className="rounded-3xl animate-shimmer aspect-square" />
-        <div className="space-y-4 py-4">
-          <div className="h-4 w-32 rounded-full animate-shimmer" />
-          <div className="h-8 w-3/4 rounded-xl animate-shimmer" />
-          <div className="h-6 w-24 rounded-full animate-shimmer" />
-          <div className="h-4 w-full rounded-full animate-shimmer" />
-          <div className="h-4 w-5/6 rounded-full animate-shimmer" />
-          <div className="h-14 w-full rounded-2xl animate-shimmer mt-8" />
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 animate-pulse" style={{ minHeight: '80vh' }}>
+      {/* Breadcrumb skeleton */}
+      <div className="flex gap-2 mb-8">
+        <div className="h-3 w-12 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+        <div className="h-3 w-3 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+        <div className="h-3 w-16 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+        <div className="h-3 w-3 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+        <div className="h-3 w-32 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-10 lg:gap-16">
+        {/* Gallery skeleton */}
+        <div className="space-y-4">
+          <div className="rounded-3xl aspect-square" style={{ backgroundColor: '#E8DDD0' }} />
+          <div className="flex gap-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="w-16 h-16 rounded-xl flex-shrink-0" style={{ backgroundColor: '#E8DDD0' }} />
+            ))}
+          </div>
+        </div>
+
+        {/* Info skeleton */}
+        <div className="py-2 space-y-5">
+          <div className="h-4 w-24 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+          <div className="h-10 w-3/4 rounded-2xl" style={{ backgroundColor: '#E8DDD0' }} />
+          
+          <div className="flex items-center gap-2">
+            <div className="h-5 w-24 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+            <div className="h-5 w-32 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+          </div>
+
+          <div className="h-12 w-48 rounded-2xl" style={{ backgroundColor: '#E8DDD0' }} />
+
+          <div className="space-y-2 pt-4">
+            <div className="h-4 w-full rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+            <div className="h-4 w-5/6 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+            <div className="h-4 w-4/6 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+          </div>
+
+          <div className="h-px w-full my-6" style={{ backgroundColor: '#E8DDD0' }} />
+
+          {/* Attributes skeleton */}
+          <div className="space-y-4">
+            <div className="h-5 w-16 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+            <div className="flex gap-2">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-10 w-16 rounded-full" style={{ backgroundColor: '#E8DDD0' }} />
+              ))}
+            </div>
+          </div>
+
+          {/* Action buttons skeleton */}
+          <div className="flex items-center gap-4 pt-6">
+            <div className="h-14 w-32 rounded-full flex-shrink-0" style={{ backgroundColor: '#E8DDD0' }} />
+            <div className="h-14 flex-1 rounded-2xl" style={{ backgroundColor: '#E8DDD0' }} />
+            <div className="h-14 w-14 rounded-2xl flex-shrink-0" style={{ backgroundColor: '#E8DDD0' }} />
+          </div>
         </div>
       </div>
     </div>
@@ -142,9 +190,9 @@ export default function ProductPage() {
   const { data: related = [] } = useQuery({
     queryKey: ['related', product?.categories?.[0]?.slug, product?.id],
     queryFn: () => getProducts({
-      category: product.categories[0].slug,
+      category: product?.categories?.[0]?.slug,
       per_page: 4,
-      exclude: [product.id],
+      exclude: product ? [product.id] : undefined,
     }),
     enabled: !!product?.categories?.[0]?.slug,
     staleTime: 5 * 60_000,
@@ -164,17 +212,14 @@ export default function ProductPage() {
     [product?.variations, selectedAttributes]
   );
 
-  // For variable products, the price shown depends on which variation is matched.
-  // The Store API product has a price_range or a default price; we show the parent
-  // price until a variation is selected (variation pricing needs a separate fetch
-  // or we display the parent price range).
   const isOnSale = product?.on_sale && product?.prices?.sale_price !== product?.prices?.regular_price;
-  // prices are in minor units (e.g. 79900 = $799.00 with 2 minor units)
-  const minorUnit = product?.prices?.currency_minor_unit ?? 2;
+  
+  // Use new dynamic price formatting
+  const displayPriceFormatted = formatPrice(product?.prices?.price, product?.prices);
+  const regularPriceFormatted = formatPrice(product?.prices?.regular_price, product?.prices);
+
   const priceRaw = parseInt(product?.prices?.price || '0', 10);
   const regularPriceRaw = parseInt(product?.prices?.regular_price || '0', 10);
-  const displayPrice = (priceRaw / Math.pow(10, minorUnit)).toFixed(0);
-  const regularPrice = (regularPriceRaw / Math.pow(10, minorUnit)).toFixed(0);
 
   const inStock = product?.is_in_stock;
   const rating = parseFloat(product?.average_rating || 0);
@@ -240,6 +285,8 @@ export default function ProductPage() {
 
   const images = product.images || [];
   const currentImage = images[selectedImage]?.src || '';
+  const decodedName = decodeHtml(product.name);
+  const decodedCategory = decodeHtml(product.categories?.[0]?.name);
 
   // Button label logic
   const btnLabel = (() => {
@@ -269,13 +316,13 @@ export default function ProductPage() {
                 className="hover:underline"
                 style={{ color: '#8A7060' }}
               >
-                {product.categories[0].name}
+                {decodedCategory}
               </Link>
             </>
           )}
           <ChevronRight size={12} />
           <span className="font-semibold truncate max-w-[180px]" style={{ color: '#2C1810' }}>
-            {product.name}
+            {decodedName}
           </span>
         </nav>
 
@@ -291,7 +338,7 @@ export default function ProductPage() {
               {currentImage ? (
                 <img
                   src={currentImage}
-                  alt={product.name}
+                  alt={decodedName}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -342,7 +389,7 @@ export default function ProductPage() {
                 className="text-xs font-bold uppercase tracking-widest hover:underline"
                 style={{ color: '#C0714B' }}
               >
-                {product.categories[0].name}
+                {decodedCategory}
               </Link>
             )}
 
@@ -351,7 +398,7 @@ export default function ProductPage() {
               className="text-3xl sm:text-4xl font-bold mt-2 mb-4 leading-tight"
               style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}
             >
-              {product.name}
+              {decodedName}
             </h1>
 
             {/* SKU */}
@@ -379,24 +426,26 @@ export default function ProductPage() {
             )}
 
             {/* Price */}
-            <div className="flex items-baseline gap-3 mb-2 flex-wrap">
-              <span
-                className="text-4xl font-bold"
-                style={{ fontFamily: "'Playfair Display', serif", color: '#5C3D2E' }}
-              >
-                PKR {parseInt(displayPrice, 10).toLocaleString()}
-              </span>
-              {isOnSale && displayPrice !== regularPrice && (
-                <>
-                  <span className="text-xl line-through" style={{ color: '#A08070' }}>
-                    PKR {parseInt(regularPrice, 10).toLocaleString()}
-                  </span>
-                  <span className="badge-sale">
-                    {Math.round((1 - priceRaw / regularPriceRaw) * 100)}% off
-                  </span>
-                </>
-              )}
-            </div>
+            {(!isVariable || matchedVariation) && (
+              <div className="flex items-baseline gap-3 mb-2 flex-wrap">
+                <span
+                  className="text-4xl font-bold"
+                  style={{ fontFamily: "'Playfair Display', serif", color: '#5C3D2E' }}
+                >
+                  {displayPriceFormatted}
+                </span>
+                {isOnSale && displayPriceFormatted !== regularPriceFormatted && (
+                  <>
+                    <span className="text-xl line-through" style={{ color: '#A08070' }}>
+                      {regularPriceFormatted}
+                    </span>
+                    <span className="badge-sale">
+                      {Math.round((1 - priceRaw / regularPriceRaw) * 100)}% off
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Stock */}
             <div className="flex items-center gap-2 mb-6">
@@ -527,7 +576,7 @@ export default function ProductPage() {
 
             {/* Share */}
             <button
-              onClick={() => navigator.share?.({ title: product.name, url: window.location.href })}
+              onClick={() => navigator.share?.({ title: decodedName, url: window.location.href })}
               className="flex items-center gap-2 text-xs font-semibold hover:opacity-70 transition-opacity mb-8"
               style={{ color: '#8A7060' }}
             >
@@ -588,7 +637,7 @@ export default function ProductPage() {
                   className="text-sm font-bold underline"
                   style={{ color: '#C0714B' }}
                 >
-                  View {product.categories[0].name} →
+                  View {decodedCategory} →
                 </Link>
               )}
             </div>

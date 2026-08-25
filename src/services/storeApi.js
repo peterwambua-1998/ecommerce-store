@@ -1,100 +1,103 @@
 /**
  * WooCommerce Store API service
  * Base: /wp-json/wc/store/v1
- * - No API keys needed (unauthenticated, cookie/session-based)
- * - Write operations need a Nonce token in the "Nonce" request header.
- *
- * NONCE STRATEGY (headless CORS-safe):
- *   We fetch the nonce from a custom WordPress endpoint:
- *     GET /wp-json/wc-headless/v1/nonce  →  { "nonce": "abc123" }
- *   Add the snippet in wordpress-nonce-fix.php to your theme's functions.php.
- *
- *   Fallback: if that endpoint isn't available, we try reading the
- *   X-WC-Store-API-Nonce header from a GET /cart request (requires
- *   Access-Control-Expose-Headers to be set on the WP server).
- *
- * Vite proxy: in dev, /wp-json is proxied → VITE_WC_URL (see vite.config.js)
+ * 
+ * NATIVE HEADLESS AUTHENTICATION:
+ * The Store API uses two headers to manage headless sessions without cookies:
+ * 1. `Cart-Token`: Identifies the session. Returned on the first request, must be sent back on all subsequent requests.
+ * 2. `Nonce`: A security token for state-changing requests (POST/PUT/DELETE). Returned in response headers, must be sent in request headers.
  */
+import { decodeHtml, formatPrice } from '../lib/utils';
 
-// Always use relative /wp-json — Vite proxies it in dev, Vercel rewrites it in prod.
-// Both forward requests server-to-server → no browser CORS issues in any environment.
 const STORE_BASE = '/wp-json/wc/store/v1';
-const NONCE_ENDPOINT = '/wp-json/wc-headless/v1/nonce';
 
-let _nonce = null;      // cached nonce string
-let _nonceFetch = null; // in-flight promise to avoid duplicate requests
+let _nonce = null;
+let _cartToken = typeof window !== 'undefined' ? localStorage.getItem('wc_cart_token') : null;
+let _nonceFetch = null;
 
 /**
- * Fetch a fresh nonce from WordPress.
- * Tries the custom endpoint first; falls back to cart response header.
+ * Extract session headers from any Store API response.
  */
-async function fetchFreshNonce() {
-  // 1. Try our custom dedicated nonce endpoint
-  try {
-    const res = await fetch(NONCE_ENDPOINT, { credentials: 'include' });
-    if (res.ok) {
-      const json = await res.json();
-      if (json?.nonce) return json.nonce;
+function updateSessionFromHeaders(res) {
+  // Update Cart-Token if provided
+  const newCartToken = res.headers.get('Cart-Token');
+  if (newCartToken && newCartToken !== _cartToken) {
+    _cartToken = newCartToken;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('wc_cart_token', newCartToken);
     }
-  } catch {
-    // endpoint not installed — fall through to header-based approach
   }
 
-  // 2. Fallback: read from X-WC-Store-API-Nonce response header
-  //    (only works if WP sends Access-Control-Expose-Headers for it)
-  try {
-    const res = await fetch(`${STORE_BASE}/cart`, { credentials: 'include' });
-    const header = res.headers.get('X-WC-Store-API-Nonce');
-    if (header) return header;
-  } catch {
-    // ignore
+  // Update Nonce if provided
+  const newNonce = res.headers.get('Nonce') || res.headers.get('X-WC-Store-API-Nonce');
+  if (newNonce) {
+    _nonce = newNonce;
   }
-
-  return '';
 }
 
-/** Return cached nonce or fetch a new one (de-duped). */
+/**
+ * Get the current nonce, or fetch a new one by making a lightweight GET request.
+ */
 async function getNonce() {
   if (_nonce) return _nonce;
-  if (_nonceFetch) return _nonceFetch; // deduplicate concurrent calls
-  _nonceFetch = fetchFreshNonce().then((n) => {
-    _nonce = n;
-    _nonceFetch = null;
-    return n;
-  });
+  
+  if (_nonceFetch) return _nonceFetch;
+  
+  _nonceFetch = (async () => {
+    try {
+      const headers = {};
+      if (_cartToken) headers['Cart-Token'] = _cartToken;
+      
+      const res = await fetch(`${STORE_BASE}/cart`, { headers });
+      updateSessionFromHeaders(res);
+      return _nonce || '';
+    } catch {
+      return '';
+    } finally {
+      _nonceFetch = null;
+    }
+  })();
+  
   return _nonceFetch;
 }
 
-/** Force-refresh the nonce (called after a 401 response). */
+/**
+ * Force-refresh the nonce (called after a 401 response).
+ */
 async function refreshNonce() {
   _nonce = null;
-  _nonceFetch = null;
   return getNonce();
 }
 
-/** Build headers for Store API write requests. */
+/**
+ * Build headers for Store API write requests.
+ */
 async function writeHeaders() {
   const nonce = await getNonce();
-  return {
+  const headers = {
     'Content-Type': 'application/json',
     'Nonce': nonce,
   };
+  if (_cartToken) headers['Cart-Token'] = _cartToken;
+  return headers;
 }
 
 /**
  * Perform a Store API write request. Automatically retries once
- * with a fresh nonce if we receive a 401 (nonce expired).
+ * with a fresh nonce if we receive a 401 (nonce expired/missing).
  */
 async function storePost(path, body, retried = false) {
   const headers = await writeHeaders();
   const res = await fetch(`${STORE_BASE}${path}`, {
     method: 'POST',
-    credentials: 'include',
     headers,
     body: JSON.stringify(body),
   });
 
-  // Nonce expired — refresh and retry once
+  // Always extract new tokens from the response
+  updateSessionFromHeaders(res);
+
+  // Nonce expired/missing — refresh and retry once
   if (res.status === 401 && !retried) {
     await refreshNonce();
     return storePost(path, body, true);
@@ -116,13 +119,15 @@ async function storePost(path, body, retried = false) {
  * Returns the full WooCommerce cart object.
  */
 export async function fetchCart() {
-  const res = await fetch(`${STORE_BASE}/cart`, {
-    credentials: 'include',
-  });
+  const headers = {};
+  if (_cartToken) headers['Cart-Token'] = _cartToken;
+
+  const res = await fetch(`${STORE_BASE}/cart`, { headers });
   if (!res.ok) throw new Error(`Failed to fetch cart: ${res.status}`);
-  // Refresh nonce from response
-  const freshNonce = res.headers.get('X-WC-Store-API-Nonce');
-  if (freshNonce) _nonce = freshNonce;
+  
+  // Extract new Cart-Token and Nonce from response
+  updateSessionFromHeaders(res);
+  
   return res.json();
 }
 
@@ -224,6 +229,51 @@ export async function removeCoupon(code) {
   return res.json();
 }
 
+// ─── Checkout ──────────────────────────────────────────────────────────────
+
+/**
+ * POST /wc/store/v1/cart/update-customer
+ * @param {object} customerData - Billing/shipping address
+ */
+export async function updateCustomer(customerData) {
+  const headers = await writeHeaders();
+  const res = await fetch(`${STORE_BASE}/cart/update-customer`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify(customerData),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Failed to update customer: ${res.status}`);
+  }
+  updateSessionFromHeaders(res);
+  return res.json();
+}
+
+/**
+ * POST /wc/store/v1/checkout
+ * @param {object} checkoutData - Checkout details including payment_method and addresses
+ */
+export async function processCheckout(checkoutData) {
+  const headers = await writeHeaders();
+  const res = await fetch(`${STORE_BASE}/checkout`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify(checkoutData),
+  });
+  
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    // Store API returns 400 with a message if payment fails
+    throw new Error(err.message || `Checkout failed: ${res.status}`);
+  }
+  
+  updateSessionFromHeaders(res);
+  return res.json();
+}
+
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
 /**
@@ -235,15 +285,12 @@ export function normaliseCartItem(item) {
   return {
     key: item.key,
     id: item.id,
-    name: item.name,
+    name: decodeHtml(item.name),
     quantity: item.quantity,
-    price: item.prices?.price
-      ? (parseInt(item.prices.price, 10) / 100).toFixed(0)
-      : '0',
-    regularPrice: item.prices?.regular_price
-      ? (parseInt(item.prices.regular_price, 10) / 100).toFixed(0)
-      : null,
+    priceFormatted: formatPrice(item.prices?.price, item.prices),
+    regularPriceFormatted: formatPrice(item.prices?.regular_price, item.prices),
     image: item.images?.[0]?.src || '',
+    variation: item.variation || [],
   };
 }
 
@@ -251,15 +298,13 @@ export function normaliseCartItem(item) {
  * Normalise the full Store API cart response.
  */
 export function normaliseCart(cart) {
+  const minorUnit = cart.totals?.currency_minor_unit ?? 2;
   return {
     items: (cart.items || []).map(normaliseCartItem),
     itemCount: cart.items_count || 0,
-    total: cart.totals?.total_price
-      ? (parseInt(cart.totals.total_price, 10) / 100).toFixed(0)
-      : '0',
-    subtotal: cart.totals?.total_items
-      ? (parseInt(cart.totals.total_items, 10) / 100).toFixed(0)
-      : '0',
+    totalFormatted: formatPrice(cart.totals?.total_price, cart.totals),
+    subtotalFormatted: formatPrice(cart.totals?.total_items, cart.totals),
+    totalNum: parseInt(cart.totals?.total_price || '0', 10) / Math.pow(10, minorUnit),
     coupons: cart.coupons || [],
     needsPayment: cart.needs_payment || false,
     needsShipping: cart.needs_shipping || false,

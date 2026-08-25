@@ -18,6 +18,7 @@ const navLinks = [
   { label: 'Collections', href: '/collections' },
   { label: 'Sale', href: '/sale' },
   { label: 'About', href: '/about' },
+  { label: 'Contact', href: '/contact' },
 ];
 
 export default function Navbar() {
@@ -45,12 +46,12 @@ export default function Navbar() {
   return (
     <>
       {/* Announcement Bar */}
-      <div
+      {/* <div
         style={{ backgroundColor: '#5C3D2E', color: '#FAF7F2' }}
         className="text-center py-2 text-xs font-semibold tracking-widest uppercase"
       >
         🎀 Free Shipping on Orders Over PKR 2,500 &nbsp;|&nbsp; Trusted Since 2004 🌟
-      </div>
+      </div> */}
 
       {/* Main Navbar */}
       <header
@@ -66,10 +67,10 @@ export default function Navbar() {
             {/* Logo */}
             <Link to="/" className="flex items-center gap-2 flex-shrink-0">
               <div
-                className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-lg"
+                className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden"
                 style={{ background: 'linear-gradient(135deg, #5C3D2E, #C0714B)' }}
               >
-                BO
+                <img src="/favicon-192x192.png" alt="Baby Outfits Logo" className="w-full h-full object-cover" />
               </div>
               <div className="hidden sm:block">
                 <span
@@ -89,31 +90,38 @@ export default function Navbar() {
 
             {/* Desktop Nav */}
             <nav className="hidden lg:flex items-center gap-1">
-              {navLinks.map((link) => (
-                <div
-                  key={link.label}
-                  className="relative"
-                  onMouseEnter={() => link.children && setActiveDropdown(link.label)}
-                  onMouseLeave={() => setActiveDropdown(null)}
-                >
-                  <Link
-                    to={link.href}
-                    className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 group"
-                    style={{ color: '#2C1810' }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.color = '#C0714B';
-                      e.currentTarget.style.backgroundColor = '#F5F0E8';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.color = '#2C1810';
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                    }}
+              {navLinks.map((link) => {
+                const isActive = location.pathname.startsWith(link.href);
+                return (
+                  <div
+                    key={link.label}
+                    className="relative"
+                    onMouseEnter={() => link.children && setActiveDropdown(link.label)}
+                    onMouseLeave={() => setActiveDropdown(null)}
                   >
-                    {link.label === 'Sale' ? (
-                      <span style={{ color: '#D4917A' }} className="font-bold">{link.label}</span>
-                    ) : (
-                      link.label
-                    )}
+                    <Link
+                      to={link.href}
+                      className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 group"
+                      style={{ 
+                        color: isActive ? '#C0714B' : '#2C1810',
+                        backgroundColor: isActive ? '#F5F0E8' : 'transparent'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.color = '#C0714B';
+                        e.currentTarget.style.backgroundColor = '#F5F0E8';
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!isActive) {
+                          e.currentTarget.style.color = '#2C1810';
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                        }
+                      }}
+                    >
+                      {link.label === 'Sale' ? (
+                        <span style={{ color: isActive ? '#C0714B' : '#D4917A' }} className="font-bold">{link.label}</span>
+                      ) : (
+                        link.label
+                      )}
                     {link.children && (
                       <ChevronDown
                         size={14}
@@ -130,28 +138,38 @@ export default function Navbar() {
                         border: '1px solid #E8DDD0',
                       }}
                     >
-                      {link.children.map((child) => (
-                        <Link
-                          key={child.label}
-                          to={child.href}
-                          className="block px-4 py-2.5 text-sm transition-colors"
-                          style={{ color: '#2C1810' }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = '#F5F0E8';
-                            e.currentTarget.style.color = '#C0714B';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                            e.currentTarget.style.color = '#2C1810';
-                          }}
-                        >
-                          {child.label}
-                        </Link>
-                      ))}
+                      {link.children.map((child) => {
+                        const isChildActive = location.pathname === child.href;
+                        return (
+                          <Link
+                            key={child.label}
+                            to={child.href}
+                            className="block px-4 py-2.5 text-sm transition-colors"
+                            style={{ 
+                              color: isChildActive ? '#C0714B' : '#2C1810',
+                              backgroundColor: isChildActive ? '#F5F0E8' : 'transparent',
+                              fontWeight: isChildActive ? 'bold' : 'normal'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = '#F5F0E8';
+                              e.currentTarget.style.color = '#C0714B';
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!isChildActive) {
+                                e.currentTarget.style.backgroundColor = 'transparent';
+                                e.currentTarget.style.color = '#2C1810';
+                              }
+                            }}
+                          >
+                            {child.label}
+                          </Link>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
-              ))}
+              );
+            })}
             </nav>
 
             {/* Right Actions */}
@@ -232,33 +250,46 @@ export default function Navbar() {
             style={{ backgroundColor: 'white', borderColor: '#E8DDD0' }}
           >
             <div className="px-4 py-4 space-y-1">
-              {navLinks.map((link) => (
-                <div key={link.label}>
-                  <Link
-                    to={link.href}
-                    className="block px-4 py-3 rounded-xl font-semibold text-sm transition-colors"
-                    style={{ color: '#2C1810' }}
-                  >
-                    {link.label === 'Sale' ? (
-                      <span style={{ color: '#D4917A' }}>{link.label}</span>
-                    ) : link.label}
-                  </Link>
-                  {link.children && (
-                    <div className="pl-8 space-y-1">
-                      {link.children.map((child) => (
-                        <Link
-                          key={child.label}
-                          to={child.href}
-                          className="block px-4 py-2 text-sm rounded-lg transition-colors"
-                          style={{ color: '#8A7060' }}
-                        >
-                          {child.label}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
+              {navLinks.map((link) => {
+                const isActive = location.pathname.startsWith(link.href);
+                return (
+                  <div key={link.label}>
+                    <Link
+                      to={link.href}
+                      className="block px-4 py-3 rounded-xl font-semibold text-sm transition-colors"
+                      style={{ 
+                        color: isActive ? '#C0714B' : '#2C1810',
+                        backgroundColor: isActive ? '#F5F0E8' : 'transparent'
+                      }}
+                    >
+                      {link.label === 'Sale' ? (
+                        <span style={{ color: isActive ? '#C0714B' : '#D4917A' }}>{link.label}</span>
+                      ) : link.label}
+                    </Link>
+                    {link.children && (
+                      <div className="pl-8 space-y-1 mt-1">
+                        {link.children.map((child) => {
+                          const isChildActive = location.pathname === child.href;
+                          return (
+                            <Link
+                              key={child.label}
+                              to={child.href}
+                              className="block px-4 py-2 text-sm rounded-lg transition-colors"
+                              style={{ 
+                                color: isChildActive ? '#C0714B' : '#8A7060',
+                                fontWeight: isChildActive ? 'bold' : 'normal',
+                                backgroundColor: isChildActive ? '#F5F0E8' : 'transparent'
+                              }}
+                            >
+                              {child.label}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

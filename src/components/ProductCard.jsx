@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ShoppingBag, Heart, Star, Eye, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCartStore } from '../store/cartStore';
+import { decodeHtml, formatPrice } from '../lib/utils';
 
 export default function ProductCard({ product, index = 0 }) {
   const [wished, setWished] = useState(false);
@@ -10,9 +11,13 @@ export default function ProductCard({ product, index = 0 }) {
   const { addItem } = useCartStore();
 
   const image = product.images?.[0]?.src || '';
-  const isOnSale = product.on_sale && product.sale_price && product.sale_price !== product.regular_price;
-  const displayPrice = isOnSale ? product.sale_price : product.price;
+  const isOnSale = product.on_sale && product.prices?.sale_price && product.prices?.sale_price !== product.prices?.regular_price;
   const rating = parseFloat(product.average_rating || 0);
+  const decodedName = decodeHtml(product.name);
+
+  // Use new dynamic price formatting
+  const displayPriceFormatted = formatPrice(product.prices?.price, product.prices);
+  const regularPriceFormatted = formatPrice(product.prices?.regular_price, product.prices);
 
   const handleAddToCart = async (e) => {
     e.preventDefault(); // prevent Link navigation if card is wrapped in Link
@@ -43,7 +48,7 @@ export default function ProductCard({ product, index = 0 }) {
         {image ? (
           <img
             src={image}
-            alt={product.name}
+            alt={decodedName}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
             loading="lazy"
           />
@@ -110,13 +115,13 @@ export default function ProductCard({ product, index = 0 }) {
       {/* Product info */}
       <Link to={`/product/${product.slug || product.id}`} className="block p-4">
         <p className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: '#C0714B' }}>
-          {product.categories?.[0]?.name || 'Baby Outfits'}
+          {decodeHtml(product.categories?.[0]?.name) || 'Baby Outfits'}
         </p>
         <h3
           className="font-bold text-sm sm:text-base leading-tight mb-2 line-clamp-2 hover:underline"
           style={{ fontFamily: "'Playfair Display', serif", color: '#2C1810' }}
         >
-          {product.name}
+          {decodedName}
         </h3>
 
         {/* Stars */}
@@ -142,14 +147,14 @@ export default function ProductCard({ product, index = 0 }) {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-base" style={{ color: '#5C3D2E' }}>
-              PKR {parseInt(displayPrice || '0', 10).toLocaleString()}
+              {displayPriceFormatted}
             </span>
             {isOnSale && (
               <span className="text-xs line-through" style={{ color: '#A08070' }}>
-                PKR {parseInt(product.regular_price || '0', 10).toLocaleString()}
+                {regularPriceFormatted}
               </span>
             )}
-          </div>
+          </div>      
           {/* Mobile add btn */}
           <button
             onClick={handleAddToCart}
